@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bookrack
 // @namespace    local.crack.book
-// @version      1.4.0
+// @version      1.4.1
 // @description  PC 채팅방에서 대화를 두 쪽씩 읽고 마지막 문단 아래에 답장을 씁니다.
 // @match        https://crack.wrtn.ai/*
 // @run-at       document-end
@@ -28,6 +28,8 @@
   const noteSources = '.wrtn-codeblock, pre, img';
   const noPaging = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="tablist"], video';
   const popupSelector = 'dialog[open], [aria-modal="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]';
+  // The episode toolbar is the chat row's sibling. Guest chats use a single fading bar.
+  const episodeToolbar = ':is([class~="group/header"], .absolute.h-12.transition-opacity):has(+ .flex-row [data-crack-book-shell])';
   const ownedShadows = new WeakSet();
   let enabled = GM_getValue('enabled', true);
   let foldCode = GM_getValue('fold-code', true);
@@ -46,6 +48,19 @@
       isolation: isolate;
     }
     html[data-crack-focus-folded] [data-crack-book-shell] { --book-top: 8px; }
+    ${episodeToolbar} {
+      position: relative !important; flex: none;
+    }
+    ${episodeToolbar}[class~="group/header"] { display: flow-root; }
+    ${episodeToolbar} + .flex-row { min-height: 0; }
+    ${episodeToolbar} + .flex-row [data-crack-book-shell] { --book-top: 8px; }
+    /* The site hides a 3rem row using translate or opacity. Clip its empty
+       hit area too, leaving a small hover target above the book's top inset.
+       Any status rows below the toolbar keep their own space. */
+    ${episodeToolbar}:is(.opacity-0, :has(> .-translate-y-12)):not(:hover, :focus-within) {
+      margin-bottom: -3rem;
+      clip-path: inset(0 0 calc(3rem - 4px) 0);
+    }
     [data-crack-book-no-folio] { --book-bottom: 8px; }
     [data-crack-book-shell]::before {
       content: ""; position: absolute; pointer-events: none;
