@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         크랙 채팅 책 보기
+// @name         Bookrack
 // @namespace    local.crack.book
 // @version      1.3.1
 // @description  PC 채팅방에서 대화를 두 쪽씩 읽고 마지막 문단 아래에 답장을 씁니다.
