@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bookrack
 // @namespace    local.crack.book
-// @version      1.3.1
+// @version      1.4.0
 // @description  PC 채팅방에서 대화를 두 쪽씩 읽고 마지막 문단 아래에 답장을 씁니다.
 // @match        https://crack.wrtn.ai/*
 // @run-at       document-end
@@ -509,11 +509,7 @@
     book = { ...parts, paths, shadow, originalScroll, previous, next, folio, resize, listeners,
       path: location.pathname, items: [], slots: new Map(), index: 0, last: 0,
       stride: 0, oldest: null, anchor: null, anchorOffset: 0, notes: new Map(), scanNotes: true };
-    view.addEventListener('wheel', event => {
-      if (!book || book.index > 1 || event.ctrlKey || event.deltaY >= 0 ||
-          dock.contains(event.target) || event.target.closest?.('pre, textarea, [contenteditable="true"]')) return;
-      requestOlder(book);
-    }, { passive: true, signal: listeners.signal });
+    enableWheelPaging(book);
   }
 
   function closeBook() {
@@ -782,6 +778,50 @@
     }
   }
 
+  function hasOpenPopup() {
+    return Array.from(document.querySelectorAll(popupSelector)).some(el => el.getClientRects().length);
+  }
+
+  function enableWheelPaging(b) {
+    let direction = 0;
+    let distance = 0;
+    let lastSample = -Infinity;
+    let lastTurn = -Infinity;
+    b.shell.addEventListener('wheel', event => {
+      const target = event.target;
+      if (!(target instanceof Element) || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+          event.shiftKey || event.altKey || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      if (!b.view.contains(target) && target !== b.shell && !target.closest('.crack-book-turn, .crack-book-folio')) return;
+      if (b.dock.contains(target) || target.closest(noPaging) || hasOpenPopup()) return;
+      // An embedded scroll area keeps the wheel even at the end of its contents.
+      for (let el = target; el && el !== b.view && el !== b.shell; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1 && /^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY)) return;
+      }
+
+      if (event.cancelable) event.preventDefault();
+      event.stopPropagation();
+      const step = Math.sign(event.deltaY);
+      const now = event.timeStamp;
+      if (direction !== step || now - lastSample > 160) {
+        distance = 0;
+        lastTurn = -Infinity;
+      }
+      direction = step;
+      lastSample = now;
+      // A wheel notch can arrive in lines, or as a burst of small pixel deltas.
+      // Let a sustained scroll keep turning, at a readable pace.
+      if (now - lastTurn < 260) return;
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 :
+        event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? b.view.clientHeight : 1;
+      distance += Math.abs(event.deltaY) * unit;
+      if (distance < 24) return;
+      distance = 0;
+      lastTurn = now;
+      const arrow = step < 0 ? b.previous : b.next;
+      if (!arrow.disabled) goToSpread(b.index + step);
+    }, { passive: false, signal: b.listeners.signal });
+  }
+
   function jumpUserTurn(b, direction, allowLoad = true) {
     // b.items is in reading order. Remembering the exact message also lets
     // repeated presses visit several short turns on the same spread.
@@ -838,7 +878,7 @@
         !['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key) ||
         event.target.closest?.(noPaging) || book.dock.contains(document.activeElement) ||
         document.getSelection()?.isCollapsed === false ||
-        Array.from(document.querySelectorAll(popupSelector)).some(el => el.getClientRects().length)) return;
+        hasOpenPopup()) return;
     event.preventDefault();
     event.stopPropagation();
     switch (event.key) {
@@ -929,6 +969,7 @@
     shortcuts.setAttribute('aria-label', '책 보기 단축키');
     for (const [keys, action] of [
       ['← / →', '이전 / 다음 두 쪽'],
+      ['휠 위 / 아래', '이전 / 다음 두 쪽'],
       ['Page Up / Page Down', '이전 / 다음 10쪽'],
       ['↑ / ↓', '이전 / 다음 유저 입력 턴'],
       ['Home / End', '불러온 책의 첫 쪽 / 마지막 쪽'],
