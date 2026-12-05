@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         크랙 채팅 몰입 모드
+// @name         크랙 UI 숨기기
 // @namespace    local.crack.focus
 // @version      1.1.0
 // @description  PC 에피소드 화면에서 상단 메뉴와 왼쪽 사이드바를 함께 접거나 펼칩니다.
